@@ -1,0 +1,41 @@
+# Infraestrutura local para perfil de desenvolvimento.
+# DocumentDB (MongoDB-compatible) e Redis para uso futuro da aplicação.
+# Uso: sobe automaticamente ao rodar `npm run dev` ou manualmente com:
+#   docker compose -f docker-compose.dev.yml up -d
+
+services:
+  documentdb:
+    image: mongo:7
+    container_name: catalogservice-documentdb-dev
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: catalog
+    volumes:
+      - documentdb_data_dev:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: catalogservice-redis-dev
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data_dev:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  documentdb_data_dev:
+  redis_data_dev:

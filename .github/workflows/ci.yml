@@ -1,0 +1,85 @@
+name: CI
+on:
+  push:
+    branches:
+      - 'feature/**'
+  pull_request:
+    branches:
+      - 'feature/**'
+      - 'sandbox'
+jobs:
+  quality:
+    name: Lint, type-check, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Build
+        run: npm run build
+
+  terraform:
+    name: Terraform fmt & validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.5.0"
+          terraform_wrapper: false
+
+      - name: Terraform init (no backend)
+        run: terraform init -input=false -backend=false
+        working-directory: terraform/environments/sandbox
+
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive
+        working-directory: terraform
+
+      - name: Terraform validate
+        run: terraform validate
+        working-directory: terraform/environments/sandbox
+
+  open-pr-to-sandbox:
+    name: Open PR to sandbox
+    needs: [quality, terraform]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create PR to sandbox
+        run: |
+          PR=$(gh pr list --base sandbox --head ${{ github.ref_name }} --json number -q '.[0].number' 2>/dev/null || true)
+          if [ -z "$PR" ]; then
+            gh pr create --base sandbox --head ${{ github.ref_name }} \
+              --title "[${{ github.ref_name }}] Merge into sandbox" \
+              --body "CI passou. Merge para disparar o CD."
+          else
+            echo "PR #$PR já existe."
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
